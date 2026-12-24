@@ -70,7 +70,7 @@ summary{cursor:pointer;font-weight:600;margin:10px 0 6px}
 
 <div id="menubox" hidden>
 <h2>Daftar makanan</h2>
-<p>Isi harga sesuai struk (total per baris), lalu centang yang ikut makan. Harga dibagi rata ke yang dicentang.</p>
+<p>Isi harga sesuai struk (total per baris), lalu centang yang ikut makan. Angka di sebelah nama = jumlah porsi yang dimakan (kalau semua 1, dibagi rata).</p>
 <div id="menu"></div>
 <button id="addmenu">+ Makanan</button>
 </div>
@@ -97,10 +97,13 @@ let R;
 const porsi=x=>num(x.h)*(num(x.a)||1)/(num(x.d)||1);
 const byMenu=()=>S.mode==='menu';
 const ikut=x=>x.w.filter(k=>S.o.some(o=>o.k===k));
+const por=(x,k)=>Number((x.p||{})[k]??1)||0;
+const semua=x=>ikut(x).reduce((a,k)=>a+por(x,k),0);
+const bagian=(x,k)=>num(x.h)*por(x,k)/(semua(x)||1);
 const punya=o=>byMenu()?(S.m||[]).filter(x=>x.w.includes(o.k)):[];
-const harga=o=>byMenu()?punya(o).reduce((a,x)=>a+num(x.h)/ikut(x).length,0):o.i.reduce((a,x)=>a+porsi(x),0);
+const harga=o=>byMenu()?punya(o).reduce((a,x)=>a+bagian(x,o.k),0):o.i.reduce((a,x)=>a+porsi(x),0);
 const rinci=o=>byMenu()
-  ?punya(o).map(x=>`\n   - ${x.n||'Makanan'}${ikut(x).length>1?' (dibagi '+ikut(x).length+')':''}: ${rp(num(x.h)/ikut(x).length)}`).join('')
+  ?punya(o).map(x=>`\n   - ${x.n||'Makanan'}${ikut(x).length>1?' ('+por(x,o.k)+' dari '+semua(x)+' porsi)':''}: ${rp(bagian(x,o.k))}`).join('')
   :o.i.filter(x=>x.m||num(x.h)).map(x=>`\n   - ${x.m||'Makanan'}${num(x.d)>1?` (${num(x.a)||1} dari ${num(x.d)})`:''}: ${rp(porsi(x))}`).join('');
 const rapi=o=>{if(!o.k)o.k=Math.random().toString(36).slice(2,9);if(!o.i)o.i=[{m:'',h:o.h||'',a:'1',d:o.g?'2':'1'}]};
 
@@ -144,8 +147,14 @@ function drawMenu(){
     S.o.forEach((o,i)=>{
       const l=document.createElement('label'),c=document.createElement('input');
       c.type='checkbox';c.style.width='auto';c.checked=x.w.includes(o.k);
-      c.onchange=()=>{x.w=c.checked?[...x.w,o.k]:x.w.filter(k=>k!==o.k);calc();save()};
+      c.onchange=()=>{x.w=c.checked?[...x.w,o.k]:x.w.filter(k=>k!==o.k);drawMenu();calc();save()};
       l.append(c,' '+(o.n||'Orang '+(i+1)));d.lastChild.append(l);
+      if(c.checked){
+        const q=document.createElement('input');q.type='number';q.min='0';q.step='any';q.style.width='64px';
+        q.value=(x.p||{})[o.k]??1;q.setAttribute('aria-label','Porsi '+(o.n||'Orang '+(i+1)));
+        q.oninput=()=>{(x.p||(x.p={}))[o.k]=q.value;calc();save()};
+        d.lastChild.append(q);
+      }
     });
     $('menu').append(d);
   });
