@@ -73,19 +73,19 @@ const rp=v=>(v<0?'-':'')+'Rp'+Math.abs(Math.round(v)).toLocaleString('id-ID');
 const fmt=v=>num(v)?num(v).toLocaleString('id-ID'):'';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let R;
-
+const harga=o=>num(o.h)/(o.g?2:1);
 function calc(){
   const act=S.o.filter(o=>o.n.trim()||num(o.h));
-  const n=act.length, sub=act.reduce((a,o)=>a+num(o.h),0);
+  const n=act.length, sub=act.reduce((a,o)=>a+harga(o),0);
   const [d,ong,lay,adm]=F.map(k=>num(S.f[k]));
   const rate=sub?Math.min(d/sub,1):0, fee=n?(ong+lay+adm)/n:0;
   let total=0;
   S.o.forEach((o,i)=>{
-    const on=act.includes(o), pot=num(o.h)*rate, t=on?num(o.h)-pot+fee:0;
+    const on=act.includes(o), pot=harga(o)*rate, t=on?harga(o)-pot+fee:0;
     o.t=t;total+=t;
     const el=$('list').children[i];
     el.querySelector('output').textContent=rp(t);
-    el.querySelector('small').textContent=on?`Harga ${rp(num(o.h))}, diskon ${rp(-pot)}, biaya bersama ${rp(fee)}`:'Isi nama atau harga';
+    el.querySelector('small').textContent=on?`Harga ${rp(harga(o))}${o.g?' (B1G1)':''},, diskon ${rp(-pot)}, biaya bersama ${rp(fee)}`:'Isi nama atau harga';
   });
   R={act,total,adm};
   const pct=(rate*100).toLocaleString('id-ID',{maximumFractionDigits:2});
@@ -97,8 +97,9 @@ function draw(){
   $('list').textContent='';
   S.o.forEach((o,i)=>{
     const el=document.createElement('div');el.className='o';
-    el.innerHTML='<div class="r"><input aria-label="Nama" placeholder="Nama / pesanan"><input aria-label="Harga" inputmode="numeric" placeholder="Harga"><button aria-label="Hapus orang">✕</button></div><div class="s"><output></output></div><small></small>';
-    const [a,h]=el.querySelectorAll('input');
+    el.innerHTML='<div class="r"><input aria-label="Nama" placeholder="Nama / pesanan"><input aria-label="Harga" inputmode="numeric" placeholder="Harga"><button aria-label="Hapus orang">✕</button></div><div class="s"><label><input type="checkbox" style="width:auto"> B1G1 (harga dibagi 2)</label><output></output></div><small>';
+    const [a,h,g]=el.querySelectorAll('input');
+    g.checked=!!o.g;g.onchange=()=>{o.g=g.checked;calc();save()};
     a.value=o.n;h.value=fmt(o.h);
     a.oninput=()=>{o.n=a.value;calc();save()};
     h.oninput=()=>{h.value=fmt(h.value);o.h=h.value;calc();save()};
