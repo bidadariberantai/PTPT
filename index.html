@@ -46,6 +46,10 @@ summary{cursor:pointer;font-weight:600;margin:10px 0 6px}
 <h1>Hitung PTPT</h1>
 <p>Diskon dibagi sesuai harga pesanan. Ongkir dan biaya lain dibagi rata.</p>
 
+<h2>Mau input pakai cara apa?</h2>
+<div class="row"><button id="m-nama">Per nama</button><button id="m-menu">Per makanan</button></div>
+<p id="mhint"></p>
+
 <h2>Biaya bersama (Rp)</h2>
 <div class="grid">
 <label>Total diskon<input id="disc" inputmode="numeric" placeholder="0"></label>
@@ -63,6 +67,14 @@ summary{cursor:pointer;font-weight:600;margin:10px 0 6px}
 <div class="row" style="margin-bottom:10px"><label for="jml">Jumlah orang</label><input id="jml" type="number" min="1"><span style="color:var(--mute);font-size:13px">ketik berapa saja</span></div>
 <div id="list"></div>
 <button id="add">Tambah orang</button>
+
+<div id="menubox" hidden>
+<h2>Daftar makanan</h2>
+<p>Isi harga sesuai struk (total per baris), lalu centang yang ikut makan. Harga dibagi rata ke yang dicentang.</p>
+<div id="menu"></div>
+<button id="addmenu">+ Makanan</button>
+</div>
+<p id="warn" role="status" style="font-weight:600"></p>
 
 <div class="tot" id="tot" aria-live="polite"></div>
 <div class="row" style="margin-top:14px"><button class="p" id="copy">Salin rincian</button><button id="share">Bagikan link</button><button id="reset">Kosongkan</button></div>
@@ -83,8 +95,14 @@ const fmt=v=>num(v)?num(v).toLocaleString('id-ID'):'';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let R;
 const porsi=x=>num(x.h)*(num(x.a)||1)/(num(x.d)||1);
-const harga=o=>o.i.reduce((a,x)=>a+porsi(x),0);
-const rapi=o=>{if(!o.i)o.i=[{m:'',h:o.h||'',a:'1',d:o.g?'2':'1'}]};
+const byMenu=()=>S.mode==='menu';
+const ikut=x=>x.w.filter(k=>S.o.some(o=>o.k===k));
+const punya=o=>byMenu()?(S.m||[]).filter(x=>x.w.includes(o.k)):[];
+const harga=o=>byMenu()?punya(o).reduce((a,x)=>a+num(x.h)/ikut(x).length,0):o.i.reduce((a,x)=>a+porsi(x),0);
+const rinci=o=>byMenu()
+  ?punya(o).map(x=>`\n   - ${x.n||'Makanan'}${ikut(x).length>1?' (dibagi '+ikut(x).length+')':''}: ${rp(num(x.h)/ikut(x).length)}`).join('')
+  :o.i.filter(x=>x.m||num(x.h)).map(x=>`\n   - ${x.m||'Makanan'}${num(x.d)>1?` (${num(x.a)||1} dari ${num(x.d)})`:''}: ${rp(porsi(x))}`).join('');
+const rapi=o=>{if(!o.k)o.k=Math.random().toString(36).slice(2,9);if(!o.i)o.i=[{m:'',h:o.h||'',a:'1',d:o.g?'2':'1'}]};
 
 function calc(){
   S.o.forEach(rapi);
@@ -105,10 +123,41 @@ function calc(){
     el.querySelectorAll('.it small').forEach((s,j)=>s.textContent='Bagiannya '+rp(porsi(o.i[j])));
   });
   R={act,total,adm};
+  const sisa=byMenu()?(S.m||[]).filter(x=>num(x.h)&&!ikut(x).length):[];
+  $('warn').textContent=sisa.length?'Belum ada yang dicentang: '+sisa.map(x=>x.n||'Makanan').join(', ')+'. Belum ikut dihitung.':'';
   const pct=(rate*100).toLocaleString('id-ID',{maximumFractionDigits:2});
   const rows=[['Orang',n],['Total harga',rp(sub)],[`Diskon (${pct}%)`,rp(-sub*rate)],['Pajak',rp(pajak)],['Ongkir + layanan + admin',rp(n?ong+lay+adm:0)],['Dibayar ke aplikasi (tanpa admin top up)',rp(n?total-adm:0)]];
   $('tot').innerHTML=rows.map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')+`<div class="b"><span>Total terkumpul</span><span>${rp(total)}</span></div>`+(d>sub&&n?'<small>Diskon melebihi total harga, jadi dihitung 100%.</small>':'');
 }
+
+function drawMenu(){
+  const M=S.m||(S.m=[{n:'',h:'',w:[]}]);
+  $('menu').textContent='';
+  M.forEach((x,j)=>{
+    const d=document.createElement('div');d.className='o';
+    d.innerHTML='<div class="r"><input aria-label="Makanan" placeholder="1x Mie Gacoan"><input aria-label="Total harga" inputmode="numeric" placeholder="Total harga"><button aria-label="Hapus makanan">✕</button></div><div class="row" style="margin-top:8px"></div>';
+    const [n,h]=d.querySelectorAll('input');
+    n.value=x.n;h.value=fmt(x.h);
+    n.oninput=()=>{x.n=n.value;calc();save()};
+    h.oninput=()=>{h.value=fmt(h.value);x.h=h.value;calc();save()};
+    d.querySelector('button').onclick=()=>{M.splice(j,1);if(!M.length)M.push({n:'',h:'',w:[]});drawMenu();calc();save()};
+    S.o.forEach((o,i)=>{
+      const l=document.createElement('label'),c=document.createElement('input');
+      c.type='checkbox';c.style.width='auto';c.checked=x.w.includes(o.k);
+      c.onchange=()=>{x.w=c.checked?[...x.w,o.k]:x.w.filter(k=>k!==o.k);calc();save()};
+      l.append(c,' '+(o.n||'Orang '+(i+1)));d.lastChild.append(l);
+    });
+    $('menu').append(d);
+  });
+}
+function mode(){
+  const m=byMenu();
+  $('menubox').hidden=!m;
+  $('m-nama').className=m?'':'p';$('m-menu').className=m?'p':'';
+  $('mhint').textContent=m?'Cocok untuk pesanan rame-rame (misal Gacoan): tulis makanannya sekali, tinggal centang siapa yang makan.':'Cocok kalau tiap orang pesan sendiri-sendiri (misal minuman): isi pesanan di bawah nama masing-masing.';
+}
+['nama','menu'].forEach(v=>$('m-'+v).onclick=()=>{S.mode=v;draw();save()});
+$('addmenu').onclick=()=>{S.m.push({n:'',h:'',w:[]});drawMenu();save()};
 
 function draw(){
   S.o.forEach(rapi);
@@ -117,7 +166,8 @@ function draw(){
     const el=document.createElement('div');el.className='o';
     el.innerHTML='<div class="s"><input aria-label="Nama" placeholder="Nama"><button aria-label="Hapus orang">✕</button></div><details><summary></summary><div class="items"></div><button class="tambah">+ Makanan</button></details><div class="s"><span>Bayar</span><output></output></div><small></small>';
     const nama=el.querySelector('input'), det=el.querySelector('details');
-    nama.value=o.n;nama.oninput=()=>{o.n=nama.value;calc();save()};
+    nama.value=o.n;nama.oninput=()=>{o.n=nama.value;drawMenu();calc();save()};
+    det.hidden=byMenu();
     det.open=!o.x;det.ontoggle=()=>{o.x=!det.open;save()};
     el.querySelector('[aria-label="Hapus orang"]').onclick=()=>{S.o.splice(i,1);if(!S.o.length)S.o.push(blank());draw();save()};
     el.querySelector('.tambah').onclick=()=>{o.i.push(item());draw();save()};
@@ -134,7 +184,7 @@ function draw(){
     });
     $('list').append(el);
   });
-  $('jml').value=S.o.length;calc();
+  $('jml').value=S.o.length;mode();drawMenu();calc();
 }
 
 $('tax').value=S.f.tax||'';
@@ -163,7 +213,7 @@ $('jml').onchange=()=>{
   S.o.length=n;draw();save();
 };
 $('copy').onclick=async()=>{
-  const text='Rincian PTPT\n'+R.act.map((o,i)=>`${i+1}. ${o.n||'Tanpa nama'}: ${rp(o.t)}${o.i.filter(x=>x.m||num(x.h)).map(x=>`\n   - ${x.m||'Makanan'}${num(x.d)>1?` (${num(x.a)||1} dari ${num(x.d)})`:''}: ${rp(porsi(x))}`).join('')}`).join('\n')+'\nTotal: '+rp(R.total);
+  const text='Rincian PTPT\n'+R.act.map((o,i)=>`${i+1}. ${o.n||'Tanpa nama'}: ${rp(o.t)}${rinci(o)}`).join('\n')+'\nTotal: '+rp(R.total);
   try{await navigator.clipboard.writeText(text);$('copy').textContent='Tersalin';setTimeout(()=>$('copy').textContent='Salin rincian',1500)}
   catch(e){const t=document.createElement('textarea');t.value=text;$('manual').replaceChildren(t);t.select()}
 };
@@ -172,7 +222,7 @@ $('reset').onclick=()=>{
   const b=$('reset');
   if(!armed){armed=setTimeout(()=>{armed=0;b.textContent='Kosongkan'},3000);b.textContent='Klik lagi untuk hapus semua';return}
   clearTimeout(armed);armed=0;b.textContent='Kosongkan';
-  S={f:{},o:[blank(),blank()]};E.forEach(k=>$(k).value='');$('tax').value='';fees();draw();save();
+  S={mode:S.mode,f:{},o:[blank(),blank()]};E.forEach(k=>$(k).value='');$('tax').value='';fees();draw();save();
 };
 fees();draw();
 
