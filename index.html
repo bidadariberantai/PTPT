@@ -7,12 +7,10 @@
 <meta name="claude:search" content="Kalkulator PTPT atau patungan pesan makanan. Isi harga tiap orang, diskon, ongkir, biaya layanan, dan admin top up, lalu lihat bagian masing-masing. Bisa disebut split bill.">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#ffffff">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#fff;--card:#fff;--ink:#000;--mute:#555;--line:#ccc;--mid:#777;--main:#000;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:light){:root:not([data-theme=light]){color-scheme:dark;--bg:#fff;--card:#fff;--ink:#000;--mute:#aaa;--line:#444;--main:#000;--on:#000}}
-:root[data-theme=light]{color-scheme:light;--bg:#fff;--card:#fff;--ink:#000;--mute:#aaa;--line:#444;--main:#000;--on:#000}
+:root{color-scheme:light;--bg:#fff;--card:#fff;--ink:#000;--mute:#555;--line:#ccc;--mid:#777;--main:#000;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
 main{max-width:640px;margin:auto;padding:24px 16px 48px}
@@ -36,6 +34,11 @@ small{display:block;color:var(--mute);margin-top:6px}
 .tot div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
 .tot .b{font-size:22px;font-weight:800}
 textarea{width:100%;height:160px;margin-top:8px}
+summary{cursor:pointer;font-weight:600;margin:10px 0 6px}
+.it{display:grid;grid-template-columns:1fr 1fr;gap:6px;border-top:1px solid var(--line);padding:8px 0}
+.it .q{display:flex;gap:6px;align-items:center;font-size:13px}
+.it .q input{width:56px}
+.it button{justify-self:end;padding:5px 10px}
 </style>
 </head>
 <body>
@@ -46,12 +49,17 @@ textarea{width:100%;height:160px;margin-top:8px}
 <h2>Biaya bersama (Rp)</h2>
 <div class="grid">
 <label>Total diskon<input id="disc" inputmode="numeric" placeholder="0"></label>
-<label>Ongkir (sudah dikurangi diskon ongkir)<input id="ongkir" inputmode="numeric" placeholder="0"></label>
-<label>Total Biaya layanan<input id="layanan" inputmode="numeric" placeholder="0"></label>
+<label>Ongkir (sesudah diskon)<input id="ongkir" inputmode="numeric" placeholder="0"></label>
 <label>Admin top up<input id="adm" inputmode="numeric" placeholder="0"></label>
+<label>Pajak / tax (%)<input id="tax" inputmode="decimal" placeholder="0"></label>
 </div>
 
+<h2>Biaya layanan</h2>
+<div id="fees"></div>
+<div class="row"><button id="addfee">+ Biaya</button><b id="feesum" style="margin-left:auto"></b></div>
+
 <h2>Yang ikut patungan</h2>
+<p style="border:1px solid var(--mid);border-radius:8px;padding:10px;margin-bottom:10px"><b>Beli bundling (B1G1, B2G2, dll.)?</b> Isi harga <b>satu paket penuh</b>, bukan harga per orang. Lalu isi "Ambil … dari …", nanti bagian per orang dihitung otomatis.</p>
 <div class="row" style="margin-bottom:10px"><label for="jml">Jumlah orang</label><input id="jml" type="number" min="1"><span style="color:var(--mute);font-size:13px">ketik berapa saja</span></div>
 <div id="list"></div>
 <button id="add">Tambah orang</button>
@@ -65,7 +73,8 @@ textarea{width:100%;height:160px;margin-top:8px}
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id), KEY='ptpt', F=['disc','ongkir','layanan','adm'];
-const blank=()=>({n:'',h:''});
+const item=()=>({m:'',h:'',a:'1',d:'1'});
+const blank=()=>({n:'',i:[item()]});
 let S={f:{},o:[blank(),blank()]};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.o&&s.o.length)S=s}catch(e){}
 const num=v=>Number(String(v||'').replace(/\D/g,''))||0;
@@ -73,43 +82,80 @@ const rp=v=>(v<0?'-':'')+'Rp'+Math.abs(Math.round(v)).toLocaleString('id-ID');
 const fmt=v=>num(v)?num(v).toLocaleString('id-ID'):'';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let R;
-const harga=o=>num(o.h)/(o.g?2:1);
+const porsi=x=>num(x.h)*(num(x.a)||1)/(num(x.d)||1);
+const harga=o=>o.i.reduce((a,x)=>a+porsi(x),0);
+const rapi=o=>{if(!o.i)o.i=[{m:'',h:o.h||'',a:'1',d:o.g?'2':'1'}]};
+
 function calc(){
-  const act=S.o.filter(o=>o.n.trim()||num(o.h));
+  S.o.forEach(rapi);
+  const act=S.o.filter(o=>o.n.trim()||harga(o));
   const n=act.length, sub=act.reduce((a,o)=>a+harga(o),0);
   const [d,ong,lay,adm]=F.map(k=>num(S.f[k]));
   const rate=sub?Math.min(d/sub,1):0, fee=n?(ong+lay+adm)/n:0;
-  let total=0;
+  const tax=(parseFloat(String(S.f.tax||'').replace(',','.'))||0)/100;
+  let total=0,pajak=0;
   S.o.forEach((o,i)=>{
-    const on=act.includes(o), pot=harga(o)*rate, t=on?harga(o)-pot+fee:0;
+    const on=act.includes(o), pot=harga(o)*rate, tx=(harga(o)-pot)*tax, t=on?harga(o)-pot+tx+fee:0;
+    pajak+=tx;
     o.t=t;total+=t;
     const el=$('list').children[i];
     el.querySelector('output').textContent=rp(t);
-    el.querySelector('small').textContent=on?`Harga ${rp(harga(o))}${o.g?' (B1G1)':''},, diskon ${rp(-pot)}, biaya bersama ${rp(fee)}`:'Isi nama atau harga';
+    el.querySelector('small').textContent=on?`Pesanan ${rp(harga(o))}, diskon ${rp(-pot)}, pajak ${rp(tx)}, biaya bersama ${rp(fee)}`:'Isi nama atau harga';
+    el.querySelector('summary').textContent=`Rincian pesanan (${o.i.length} item)`;
+    el.querySelectorAll('.it small').forEach((s,j)=>s.textContent='Bagiannya '+rp(porsi(o.i[j])));
   });
   R={act,total,adm};
   const pct=(rate*100).toLocaleString('id-ID',{maximumFractionDigits:2});
-  const rows=[['Orang',n],['Total harga',rp(sub)],[`Diskon (${pct}%)`,rp(-sub*rate)],['Ongkir + layanan + admin',rp(n?ong+lay+adm:0)],['Dibayar ke aplikasi (tanpa admin top up)',rp(n?total-adm:0)]];
+  const rows=[['Orang',n],['Total harga',rp(sub)],[`Diskon (${pct}%)`,rp(-sub*rate)],['Pajak',rp(pajak)],['Ongkir + layanan + admin',rp(n?ong+lay+adm:0)],['Dibayar ke aplikasi (tanpa admin top up)',rp(n?total-adm:0)]];
   $('tot').innerHTML=rows.map(r=>`<div><span>${r[0]}</span><span>${r[1]}</span></div>`).join('')+`<div class="b"><span>Total terkumpul</span><span>${rp(total)}</span></div>`+(d>sub&&n?'<small>Diskon melebihi total harga, jadi dihitung 100%.</small>':'');
 }
 
 function draw(){
+  S.o.forEach(rapi);
   $('list').textContent='';
   S.o.forEach((o,i)=>{
     const el=document.createElement('div');el.className='o';
-    el.innerHTML='<div class="r"><input aria-label="Nama" placeholder="Nama / pesanan"><input aria-label="Harga" inputmode="numeric" placeholder="Harga"><button aria-label="Hapus orang">✕</button></div><div class="s"><label><input type="checkbox" style="width:auto"> B1G1 (harga dibagi 2)</label><output></output></div><small>';
-    const [a,h,g]=el.querySelectorAll('input');
-    g.checked=!!o.g;g.onchange=()=>{o.g=g.checked;calc();save()};
-    a.value=o.n;h.value=fmt(o.h);
-    a.oninput=()=>{o.n=a.value;calc();save()};
-    h.oninput=()=>{h.value=fmt(h.value);o.h=h.value;calc();save()};
-    el.querySelector('button').onclick=()=>{S.o.splice(i,1);if(!S.o.length)S.o.push(blank());draw();save()};
+    el.innerHTML='<div class="s"><input aria-label="Nama" placeholder="Nama"><button aria-label="Hapus orang">✕</button></div><details><summary></summary><div class="items"></div><button class="tambah">+ Makanan</button></details><div class="s"><span>Bayar</span><output></output></div><small></small>';
+    const nama=el.querySelector('input'), det=el.querySelector('details');
+    nama.value=o.n;nama.oninput=()=>{o.n=nama.value;calc();save()};
+    det.open=!o.x;det.ontoggle=()=>{o.x=!det.open;save()};
+    el.querySelector('[aria-label="Hapus orang"]').onclick=()=>{S.o.splice(i,1);if(!S.o.length)S.o.push(blank());draw();save()};
+    el.querySelector('.tambah').onclick=()=>{o.i.push(item());draw();save()};
+    o.i.forEach((x,j)=>{
+      const it=document.createElement('div');it.className='it';
+      it.innerHTML='<input data-k="m" placeholder="Makanan"><input data-k="h" inputmode="numeric" placeholder="Harga (paket penuh)"><div class="q">Ambil<input data-k="a" inputmode="numeric">dari<input data-k="d" inputmode="numeric"></div><button aria-label="Hapus makanan">✕</button><small></small>';
+      it.querySelectorAll('input').forEach(e=>{
+        const k=e.dataset.k;e.setAttribute('aria-label',{m:'Makanan',h:'Harga',a:'Jumlah diambil',d:'Isi paket'}[k]);
+        e.value=k==='h'?fmt(x.h):x[k];
+        e.oninput=()=>{if(k==='h')e.value=fmt(e.value);x[k]=e.value;calc();save()};
+      });
+      it.querySelector('button').onclick=()=>{o.i.splice(j,1);if(!o.i.length)o.i.push(item());draw();save()};
+      el.querySelector('.items').append(it);
+    });
     $('list').append(el);
   });
   $('jml').value=S.o.length;calc();
 }
 
-F.forEach(k=>{const e=$(k);e.value=fmt(S.f[k]);e.oninput=()=>{e.value=fmt(e.value);S.f[k]=e.value;calc();save()}});
+$('tax').value=S.f.tax||'';
+$('tax').oninput=()=>{S.f.tax=$('tax').value;calc();save()};
+const E=F.filter(k=>k!=='layanan');
+function fees(){
+  const L=S.f.lain||(S.f.lain=[S.f.layanan||'']);
+  const sum=()=>{const t=L.reduce((a,v)=>a+num(v),0);S.f.layanan=String(t);$('feesum').textContent='Total '+rp(t)};
+  $('fees').textContent='';
+  L.forEach((v,i)=>{
+    const d=document.createElement('div');d.className='row';d.style.cssText='flex-wrap:nowrap;margin-bottom:8px';
+    d.innerHTML='<input inputmode="numeric" aria-label="Nominal biaya layanan" placeholder="Nominal biaya"><button aria-label="Hapus biaya">✕</button>';
+    const e=d.querySelector('input');e.value=fmt(v);
+    e.oninput=()=>{e.value=fmt(e.value);L[i]=e.value;sum();calc();save()};
+    d.querySelector('button').onclick=()=>{L.splice(i,1);if(!L.length)L.push('');fees();calc();save()};
+    $('fees').append(d);
+  });
+  sum();
+}
+$('addfee').onclick=()=>{S.f.lain.push('');fees();save()};
+E.forEach(k=>{const e=$(k);e.value=fmt(S.f[k]);e.oninput=()=>{e.value=fmt(e.value);S.f[k]=e.value;calc();save()}});
 $('add').onclick=()=>{S.o.push(blank());draw();save()};
 $('jml').onchange=()=>{
   const n=Math.max(1,Math.floor(+$('jml').value)||1);
@@ -117,7 +163,7 @@ $('jml').onchange=()=>{
   S.o.length=n;draw();save();
 };
 $('copy').onclick=async()=>{
-  const text='Rincian PTPT\n'+R.act.map((o,i)=>`${i+1}. ${o.n||'Tanpa nama'}: ${rp(o.t)}`).join('\n')+'\nTotal: '+rp(R.total);
+  const text='Rincian PTPT\n'+R.act.map((o,i)=>`${i+1}. ${o.n||'Tanpa nama'}: ${rp(o.t)}${o.i.filter(x=>x.m||num(x.h)).map(x=>`\n   - ${x.m||'Makanan'}${num(x.d)>1?` (${num(x.a)||1} dari ${num(x.d)})`:''}: ${rp(porsi(x))}`).join('')}`).join('\n')+'\nTotal: '+rp(R.total);
   try{await navigator.clipboard.writeText(text);$('copy').textContent='Tersalin';setTimeout(()=>$('copy').textContent='Salin rincian',1500)}
   catch(e){const t=document.createElement('textarea');t.value=text;$('manual').replaceChildren(t);t.select()}
 };
@@ -126,9 +172,9 @@ $('reset').onclick=()=>{
   const b=$('reset');
   if(!armed){armed=setTimeout(()=>{armed=0;b.textContent='Kosongkan'},3000);b.textContent='Klik lagi untuk hapus semua';return}
   clearTimeout(armed);armed=0;b.textContent='Kosongkan';
-  S={f:{},o:[blank(),blank()]};F.forEach(k=>$(k).value='');draw();save();
+  S={f:{},o:[blank(),blank()]};E.forEach(k=>$(k).value='');$('tax').value='';fees();draw();save();
 };
-draw();
+fees();draw();
 
 const db=window.supabase&&SUPABASE_URL.startsWith('https://')?window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY):null;
 const info=t=>$('info').textContent=t;
@@ -146,7 +192,7 @@ $('share').onclick=async()=>{
   if(!id||!db)return;
   const {data,error}=await db.rpc('get_ptpt',{pid:id});
   if(error||!data)return info('Data dari link ini tidak ditemukan.');
-  S=data;F.forEach(k=>$(k).value=fmt(S.f[k]));draw();save();
+  S=data;$('tax').value=S.f.tax||'';E.forEach(k=>$(k).value=fmt(S.f[k]));fees();draw();save();
   history.replaceState(null,'',location.pathname);
 })();
 </script>
